@@ -1,0 +1,215 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+generator erd {
+  provider = "prisma-erd-generator"
+  output   = "./diagram/erd.pdf" // Specify a valid file name with extension
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserType {
+  ADMINISTRATOR
+  CLEANING
+  MAINTENANCE
+  RECEPTIONIST
+}
+
+enum ServiceType {
+  CLEANING
+  DECORATION
+  MAINTENANCE
+}
+
+enum ServiceStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum ServicePriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum LeaseStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ReservationStatus {
+  CONFIRMED
+  CANCELED
+}
+
+enum WeekDays {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+model Photo {
+  id    String @id @default(uuid())
+  photo String
+
+  //Relations
+  user  User?
+  Lease Lease?
+}
+
+model User {
+  id            String     @id @default(uuid())
+  cellphone     String
+  email         String     @unique
+  name          String
+  password      String
+  userType      UserType
+  availableDays WeekDays[] //CLEANING/MAINTENANCE
+  cnpj          String? //ADMINISTRATOR
+  workshift     String[] //CLEANING/MAINTENANCE
+
+  //Relations
+  adminId String? // Relaciona o funcionário ao administrador
+  admin   User?   @relation("AdminToEmployees", fields: [adminId], references: [id])
+
+  activeReservations Reservation[] @relation("ReceptionistToReservation")
+
+  decorations  Decoration[]  @relation("AdminToDecorations")
+  employees    User[]        @relation("AdminToEmployees")
+  guests       Guest[]       @relation("AdminToGuests")
+  items        Item[]        @relation("AdminToItems")
+  leases       Lease[]       @relation("AdminToLeases")
+  reservations Reservation[] @relation("AdminToReservations")
+
+  photoId String? @unique
+  photo   Photo?  @relation(fields: [photoId], references: [id])
+
+  requestedServices Service[] @relation("UserToService")
+
+  services Service[] @relation("ServiceWorkers")
+}
+
+model Service {
+  id           String          @id @default(uuid())
+  observations String
+  priority     ServicePriority
+  status       ServiceStatus
+  timeEstimate Float
+  type         ServiceType
+
+  start DateTime?
+  end   DateTime?
+
+  //Relations
+  requesterId String
+  requester   User   @relation("UserToService", fields: [requesterId], references: [id])
+
+  leaseId String?
+  lease   Lease?  @relation(fields: [leaseId], references: [id])
+
+  workers User[] @relation("ServiceWorkers")
+}
+
+model Lease {
+  id            String      @id @default(uuid())
+  acceptAnimals Boolean
+  address       String
+  capacity      Int
+  name          String
+  status        LeaseStatus
+
+  //Relations
+  adminId String
+  admin   User   @relation("AdminToLeases", fields: [adminId], references: [id])
+
+  photoId String? @unique
+  photo   Photo?  @relation(fields: [photoId], references: [id])
+
+  reservations Reservation[]
+
+  services Service[]
+}
+
+model Guest {
+  id        String @id @default(uuid())
+  cellphone String
+  cpf       String @unique
+  name      String
+
+  //Relations
+  adminId String
+  admin   User   @relation("AdminToGuests", fields: [adminId], references: [id])
+
+  reservations Reservation[] @relation("ReservationGuests")
+}
+
+model Reservation {
+  id     String            @id @default(uuid())
+  origin String
+  status ReservationStatus
+  start  DateTime
+  end    DateTime
+
+  cancellReason String?
+  checkin       DateTime?
+  checkout      DateTime?
+
+  //Relations
+  adminId String
+  admin   User   @relation("AdminToReservations", fields: [adminId], references: [id])
+
+  decoration Decoration?
+
+  guests Guest[] @relation("ReservationGuests")
+
+  leaseId String?
+  lease   Lease?  @relation(fields: [leaseId], references: [id])
+
+  receptionistId String?
+  receptionist   User?   @relation("ReceptionistToReservation", fields: [receptionistId], references: [id])
+}
+
+model Decoration {
+  id          String @id @default(uuid())
+  observation String
+  type        String
+
+  //Relations
+  adminId String
+  admin   User   @relation("AdminToDecorations", fields: [adminId], references: [id])
+
+  items Item[]
+
+  reservationId String?      @unique
+  reservation   Reservation? @relation(fields: [reservationId], references: [id])
+}
+
+model Item {
+  id          String  @id @default(uuid())
+  description String?
+  name        String
+  quantity    Int
+
+  //Relations
+  adminId String
+  admin   User   @relation("AdminToItems", fields: [adminId], references: [id])
+
+  decorationId String
+  decoration   Decoration @relation(fields: [decorationId], references: [id])
+}
